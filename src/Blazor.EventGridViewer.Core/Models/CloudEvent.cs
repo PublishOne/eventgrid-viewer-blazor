@@ -1,29 +1,29 @@
-﻿using Newtonsoft.Json;
+﻿using System.Text.Json.Serialization;
 
 namespace Blazor.EventGridViewer.Core.Models
 {
     // Reference: https://github.com/cloudevents/spec/blob/v1.0/spec.md#example
     public class CloudEvent
     {
-        [JsonProperty("specversion")]
+        [JsonPropertyName("specversion")]
         public string SpecVersion { get; set; }
 
-        [JsonProperty("type")]
+        [JsonPropertyName("type")]
         public string Type { get; set; }
 
-        [JsonProperty("source")]
+        [JsonPropertyName("source")]
         public string Source { get; set; }
 
-        [JsonProperty("subject")]
+        [JsonPropertyName("subject")]
         public string Subject { get; set; }
 
-        [JsonProperty("id")]
+        [JsonPropertyName("id")]
         public string Id { get; set; }
 
-        [JsonProperty("time")]
+        [JsonPropertyName("time")]
         public string Time { get; set; }
 
-        [JsonProperty("data")]
+        [JsonPropertyName("data")]
         public object Data { get; set; }
     }
 }

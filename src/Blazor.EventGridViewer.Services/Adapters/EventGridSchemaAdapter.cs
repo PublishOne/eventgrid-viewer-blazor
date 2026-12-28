@@ -1,8 +1,6 @@
-﻿using Blazor.EventGridViewer.Core;
+﻿using Azure.Messaging.EventGrid;
 using Blazor.EventGridViewer.Core.Models;
 using Blazor.EventGridViewer.Services.Interfaces;
-using Microsoft.Azure.EventGrid.Models;
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 
@@ -11,32 +9,37 @@ namespace Blazor.EventGridViewer.Services.Adapters
     /// <summary>
     /// Class used to convert EventGrid messages from multiple schemas to a custom EventGridEventModel
     /// </summary>
-    public class EventGridSchemaAdapter : IAdapter<string, List<EventGridEventModel>>
+    public class EventGridSchemaAdapter : IAdapter<BinaryData, List<EventGridEventModel>>
     {
-        private readonly IEventGridIdentifySchemaService _eventGridIdentifySchemaService;
-        
-        public EventGridSchemaAdapter(IEventGridIdentifySchemaService eventGridIdentifySchemaService)
-        {
-            _eventGridIdentifySchemaService = eventGridIdentifySchemaService;
-        }
-
         /// <summary>
         /// Method used to convert a schema to a EventGridEventModel
         /// </summary>
         /// <param name="t">json</param>
         /// <returns>EventGridEvent list</returns>
-        public List<EventGridEventModel> Convert(string t)
+        public List<EventGridEventModel> Convert(BinaryData t)
         {
-            if (string.IsNullOrEmpty(t))
-                throw new ArgumentNullException("json is null");
+            ArgumentNullException.ThrowIfNull(t);
 
-            List<EventGridEventModel> models = new List<EventGridEventModel>();
-            if (_eventGridIdentifySchemaService.Identify(t) == EventGridSchemaType.EventGrid)
-                models = AdaptEventGridEvent(t);
+            if (TryParseMany(t, out var models))
+                return models;
             else
                 models = AdaptCloudEvent(t);
 
             return models;
+        }
+
+        private static bool TryParseMany(BinaryData t, out List<EventGridEventModel> models)
+        {
+            try
+            {
+                models = AdaptEventGridEvent(t);
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                models = null;
+                return false;
+            }
         }
 
         /// <summary>
@@ -44,23 +47,21 @@ namespace Blazor.EventGridViewer.Services.Adapters
         /// </summary>
         /// <param name="t">json</param>
         /// <returns>EventGrid list</returns>
-        private List<EventGridEventModel> AdaptCloudEvent(string t)
+        private static List<EventGridEventModel> AdaptCloudEvent(BinaryData t)
         {
-            List<EventGridEventModel> models = new List<EventGridEventModel>();
-            var cloudEvent = JsonConvert.DeserializeObject<CloudEvent>(t);
+            var cloudEvent = Azure.Messaging.CloudEvent.Parse(t);
 
-            var json = JsonConvert.SerializeObject(cloudEvent, Formatting.Indented);
-            EventGridEventModel model = new EventGridEventModel()
-            {
-                Id = cloudEvent.Id,
-                EventType = cloudEvent.Type,
-                Subject = string.IsNullOrEmpty(cloudEvent.Subject) ? cloudEvent.Type : cloudEvent.Subject,
-                Data = json,
-                EventData = cloudEvent.Data,
-                EventTime = cloudEvent.Time
-            };
-            models.Add(model);
-
+            List<EventGridEventModel> models = [ new EventGridEventModel
+                {
+                    Id = cloudEvent.Id,
+                    EventType = cloudEvent.Type,
+                    Subject = string.IsNullOrEmpty(cloudEvent.Subject) ? cloudEvent.Type : cloudEvent.Subject,
+                    Data = cloudEvent.Data.ToString(),
+                    EventData = cloudEvent.Data,
+                    EventTime = cloudEvent.Time?.ToString("o"), // https://docs.microsoft.com/en-us/dotnet/api/system.datetime.tostring?view=netcore-3.1
+                    OriginalEvent = cloudEvent
+                }
+            ];
             return models;
         }
 
@@ -69,24 +70,22 @@ namespace Blazor.EventGridViewer.Services.Adapters
         /// </summary>
         /// <param name="t">json</param>
         /// <returns>EventGrid list</returns>
-        private List<EventGridEventModel> AdaptEventGridEvent(string t)
+        private static List<EventGridEventModel> AdaptEventGridEvent(BinaryData t)
         {
-            List<EventGridEventModel> models = new List<EventGridEventModel>();
-            var eventGridEvents = JsonConvert.DeserializeObject<List<EventGridEvent>>(t);
-
+            var eventGridEvents = EventGridEvent.ParseMany(t);
+            List<EventGridEventModel> models = [with(eventGridEvents.Length)];
             foreach (var eventGridEvent in eventGridEvents)
             {
-                var json = JsonConvert.SerializeObject(eventGridEvent, Formatting.Indented);
-                EventGridEventModel model = new EventGridEventModel()
+                models.Add(new()
                 {
                     Id = eventGridEvent.Id,
                     EventType = eventGridEvent.EventType,
                     Subject = string.IsNullOrEmpty(eventGridEvent.Subject) ? eventGridEvent.EventType : eventGridEvent.Subject,
-                    Data = json,
+                    Data = eventGridEvent.Data.ToString(),
                     EventData = eventGridEvent.Data,
-                    EventTime = eventGridEvent.EventTime.ToString("o") // https://docs.microsoft.com/en-us/dotnet/api/system.datetime.tostring?view=netcore-3.1
-                };
-                models.Add(model);
+                    EventTime = eventGridEvent.EventTime.ToString("o"), // https://docs.microsoft.com/en-us/dotnet/api/system.datetime.tostring?view=netcore-3.1
+                    OriginalEvent = eventGridEvent
+                });
             }
             return models;
         }

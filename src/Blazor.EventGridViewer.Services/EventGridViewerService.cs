@@ -1,14 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Threading;
 using Blazor.EventGridViewer.Core.CustomEventArgs;
 using Blazor.EventGridViewer.Core.Models;
 using Blazor.EventGridViewer.Services.Interfaces;
 
 namespace Blazor.EventGridViewer.Services
 {
-    public class EventGridViewerService : IEventGridViewerService, IDisposable
+    public sealed class EventGridViewerService : IEventGridViewerService, IDisposable
     {
-        private readonly object _modelsLock = new object();
+        private readonly Lock _modelsLock = new();
         private readonly List<EventGridViewerEventModel> _models;
 
         /// <inheritdoc/>
@@ -18,7 +19,7 @@ namespace Blazor.EventGridViewer.Services
             {
                 lock (_modelsLock)
                 {
-                    return new List<EventGridViewerEventModel>(_models);
+                    return [with(_models)];
                 }
             }
         }
@@ -32,7 +33,7 @@ namespace Blazor.EventGridViewer.Services
         public EventGridViewerService(IEventGridService eventGridService)
         {
             _eventGridService = eventGridService;
-            _models = new List<EventGridViewerEventModel>();
+            _models = [];
 
             _eventGridService.EventReceived += EventReceivedHandler;
         }

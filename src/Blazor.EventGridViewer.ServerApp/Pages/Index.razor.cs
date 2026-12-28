@@ -19,14 +19,14 @@ namespace Blazor.EventGridViewer.ServerApp.Pages
         private IJSRuntime _jsRuntime { get; set; }
 
         private readonly object _modelsLock = new object();
-        private List<EventGridViewerEventModel> _models = new List<EventGridViewerEventModel>();
+        private List<EventGridViewerEventModel> _models = [];
         private List<EventGridViewerEventModel> Models
         {
             get
             {
                 lock (_modelsLock)
                 {
-                    return new List<EventGridViewerEventModel>(_models);
+                    return [with(_models)];
                 }
             }
         }
@@ -58,7 +58,13 @@ namespace Blazor.EventGridViewer.ServerApp.Pages
         /// <returns></returns>
         private async Task onCopyClick(string data)
         {
-            await _jsRuntime.InvokeVoidAsync("clipboardCopy.copyText", data);
+            try
+            {
+                await _jsRuntime.InvokeVoidAsync("clipboardCopy.copyText", data);
+            }
+            catch (Exception)
+            {
+            }
         }
 
         /// <summary>
@@ -69,7 +75,13 @@ namespace Blazor.EventGridViewer.ServerApp.Pages
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
             // https://blog.ladeak.net/posts/blazor-code-highlight
-            await _jsRuntime.InvokeVoidAsync("Prism.highlightAll");
+            try
+            {
+                await _jsRuntime.InvokeVoidAsync("Prism.highlightAll");
+            }
+            catch (Exception)
+            {
+            }
         }
 
         /// <summary>

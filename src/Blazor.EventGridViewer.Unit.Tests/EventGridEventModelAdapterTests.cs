@@ -17,7 +17,7 @@ namespace Blazor.EventGridViewer.Unit.Tests
         public void EventGridEventModelAdatperConvertNullThrowsExceptionTest()
         {
             // Arrange
-            IAdapter<EventGridEventModel, EventGridViewerEventModel> adapter = new EventGridEventModelAdapter();
+            var adapter = new EventGridEventModelAdapter();
 
             // Act
             var exception = Record.Exception(() => adapter.Convert(null));
@@ -33,7 +33,7 @@ namespace Blazor.EventGridViewer.Unit.Tests
         public void EventGridEventModelAdapterConvertCanConvertEventGridEventModel()
         {
             // Arrange
-            IAdapter<EventGridEventModel, EventGridViewerEventModel> adapter = new EventGridEventModelAdapter();
+            var adapter = new EventGridEventModelAdapter();
             var eventGridEventModel = new EventGridEventModel() { Data = "SomeJson", EventType = "SomeEventType", Id = "SomeId", Subject = "SomeSubject" };
 
             // Act
