@@ -47,9 +47,7 @@ namespace Blazor.EventGridViewer.ServerApp
                 {
                     services.Configure<TelemetryConfiguration>(telemetryConfig =>
                     {
-                        telemetryConfig.DefaultTelemetrySink.TelemetryProcessorChainBuilder
-                            .UseSampling(5.0)
-                            .Build();
+                        telemetryConfig.SamplingRatio = 0.5f;
                     });
                 }
             }
