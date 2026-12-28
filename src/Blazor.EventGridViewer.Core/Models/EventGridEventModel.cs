@@ -14,7 +14,7 @@
         /// </summary>
         public string EventType { get; set; }
         /// <summary>
-        /// The entire EventGrid Event
+        /// The event data payload
         /// </summary>
         public string Data { get; set; }
         /// <summary>
@@ -29,5 +29,7 @@
         /// EventGrid Event Time
         /// </summary>
         public string EventTime { get; set; }
+
+        public object OriginalEvent { get; set; }
     }
 }

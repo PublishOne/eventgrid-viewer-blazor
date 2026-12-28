@@ -1,18 +1,17 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using Azure.Messaging.EventGrid;
+using Azure.Messaging.EventGrid.SystemEvents;
 using Blazor.EventGridViewer.Core.Models;
 using Blazor.EventGridViewer.Services.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Azure.EventGrid;
-using Microsoft.Azure.EventGrid.Models;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json.Linq;
+using Microsoft.Extensions.Primitives;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Blazor.EventGridViewer.ServerApp.Controllers
 {
@@ -21,12 +20,12 @@ namespace Blazor.EventGridViewer.ServerApp.Controllers
     public class EventGridController : ControllerBase
     {
         private readonly IEventGridService _eventGridService;
-        private readonly IAdapter<string, List<EventGridEventModel>> _eventGridSchemaAdapter;
+        private readonly IAdapter<BinaryData, List<EventGridEventModel>> _eventGridSchemaAdapter;
         private readonly ILogger<EventGridController> _logger;
 
         public EventGridController(
             IEventGridService eventGridService,
-            IAdapter<string, List<EventGridEventModel>> eventGridSchemaAdapter,
+            IAdapter<BinaryData, List<EventGridEventModel>> eventGridSchemaAdapter,
             ILogger<EventGridController> logger)
         {
             _eventGridService = eventGridService ?? throw new ArgumentNullException(nameof(eventGridService));
@@ -52,7 +51,7 @@ namespace Blazor.EventGridViewer.ServerApp.Controllers
         /// </summary>
         /// <returns></returns>
         [HttpPost]
-        public async Task<IActionResult> Post()
+        public async Task<IActionResult> Post(CancellationToken cancellationToken)
         {
             var stopwatch = Stopwatch.StartNew();
             var correlationId = Guid.NewGuid().ToString();
@@ -62,45 +61,40 @@ namespace Blazor.EventGridViewer.ServerApp.Controllers
             try
             {
                 // Log request headers for debugging
-                _logger.LogDebug("Request headers: {@Headers}", Request.Headers.Select(h => new { Key = h.Key, Value = h.Value }));
+                _logger.LogDebug("Request headers: {@Headers}", Request.Headers.Select(h => new { h.Key, h.Value }));
 
-                string json;
-                // using StreamReader due to changes in .Net Core 3 serializer ie ValueKind
-                using (var reader = new StreamReader(Request.Body, Encoding.UTF8))
-                {
-                    json = await reader.ReadToEndAsync();
-                }
+                BinaryData events = await BinaryData.FromStreamAsync(Request.Body, cancellationToken).ConfigureAwait(false);
 
                 _logger.LogInformation("Received EventGrid payload. Length: {Length}, CorrelationId: {CorrelationId}",
-                    json?.Length ?? 0, correlationId);
+                    events?.ToMemory().Length ?? 0, correlationId);
 
-                if (string.IsNullOrEmpty(json))
+                if (events == null || events.ToMemory().Length == 0)
                 {
                     _logger.LogWarning("Received empty payload. CorrelationId: {CorrelationId}", correlationId);
                     return BadRequest("Empty payload received");
                 }
 
                 // Log the raw payload in development for debugging
-                if (Request.Headers.ContainsKey("aeg-event-type") && Request.Headers["aeg-event-type"] == "SubscriptionValidation")
+                if (Request.Headers.TryGetValue("aeg-event-type", out StringValues value1) && value1 == "SubscriptionValidation")
                 {
                     _logger.LogInformation("Subscription validation request detected. CorrelationId: {CorrelationId}", correlationId);
                 }
                 else
                 {
-                    _logger.LogDebug("Raw EventGrid payload: {Payload}", json);
+                    _logger.LogDebug("Raw EventGrid payload: {Payload}", events.ToString());
                 }
 
                 List<EventGridEventModel> eventGridEventModels;
                 try
                 {
-                    eventGridEventModels = _eventGridSchemaAdapter.Convert(json);
+                    eventGridEventModels = _eventGridSchemaAdapter.Convert(events);
                     _logger.LogInformation("Successfully parsed {EventCount} events. CorrelationId: {CorrelationId}",
                         eventGridEventModels?.Count ?? 0, correlationId);
                 }
                 catch (Exception adapterEx)
                 {
                     _logger.LogError(adapterEx, "Failed to convert EventGrid payload. CorrelationId: {CorrelationId}, Payload: {Payload}",
-                        correlationId, json);
+                        correlationId, events.ToString());
                     return StatusCode(StatusCodes.Status500InternalServerError, "Failed to parse EventGrid payload");
                 }
 
@@ -116,11 +110,10 @@ namespace Blazor.EventGridViewer.ServerApp.Controllers
                         model.EventType, model.Subject, model.Id, correlationId);
 
                     // EventGrid validation message
-                    if (model.EventType == EventTypes.EventGridSubscriptionValidationEvent)
+                    if (IsValidationEvent(model.OriginalEvent, out var eventData))
                     {
                         try
                         {
-                            var eventData = ((JObject)(model.EventData)).ToObject<SubscriptionValidationEventData>();
                             var responseData = new SubscriptionValidationResponse()
                             {
                                 ValidationResponse = eventData.ValidationCode
@@ -139,7 +132,7 @@ namespace Blazor.EventGridViewer.ServerApp.Controllers
                     // handle all other events
                     try
                     {
-                        this.HandleEvent(model);
+                        HandleEvent(model);
                         _logger.LogInformation("Successfully handled event: {EventType}. CorrelationId: {CorrelationId}",
                             model.EventType, correlationId);
                     }
@@ -164,6 +157,32 @@ namespace Blazor.EventGridViewer.ServerApp.Controllers
                     stopwatch.ElapsedMilliseconds, correlationId);
 
                 return StatusCode(StatusCodes.Status500InternalServerError, "Internal server error occurred");
+            }
+
+            static bool IsSystemEvent(object originalEvent, out object systemEventData)
+            {
+                systemEventData = null;
+                if (originalEvent is EventGridEvent eventGridEvent && eventGridEvent.TryGetSystemEventData(out var data))
+                {
+                    systemEventData = data;
+                    return true;
+                }
+                if (originalEvent is Azure.Messaging.CloudEvent cloudEvent && cloudEvent.TryGetSystemEventData(out data))
+                {
+                    systemEventData = data;
+                    return true;
+                }
+                return false;
+            }
+            static bool IsValidationEvent(object originalEvent, out SubscriptionValidationEventData eventData)
+            {
+                eventData = null;
+                if (IsSystemEvent(originalEvent, out var systemEventData) && systemEventData is SubscriptionValidationEventData validationEventData)
+                {
+                    eventData = validationEventData;
+                    return true;
+                }
+                return false;
             }
         }
 

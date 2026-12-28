@@ -16,10 +16,9 @@ namespace Blazor.EventGridViewer.Services.Adapters
         /// <returns>EventGridViewerEventModel</returns>
         public EventGridViewerEventModel Convert(EventGridEventModel t)
         {
-            if (t == null)
-                throw new ArgumentNullException("EventGridEventModel is null.");
+            ArgumentNullException.ThrowIfNull(t);
 
-            EventGridViewerEventModel model = new EventGridViewerEventModel()
+            var model = new EventGridViewerEventModel()
             {
                 Data = t.Data,
                 EventType = t.EventType,

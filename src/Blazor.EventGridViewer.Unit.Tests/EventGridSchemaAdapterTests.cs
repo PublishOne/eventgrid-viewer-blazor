@@ -1,10 +1,8 @@
-﻿using Blazor.EventGridViewer.Core.Models;
+﻿using Azure.Messaging.EventGrid;
+using Blazor.EventGridViewer.Core.Models;
 using Blazor.EventGridViewer.Services.Adapters;
 using Blazor.EventGridViewer.Services.Interfaces;
-using Microsoft.Azure.EventGrid.Models;
-using Moq;
-using Newtonsoft.Json;
-using System.Collections.Generic;
+using System;
 using System.Linq;
 using Xunit;
 
@@ -22,9 +20,7 @@ namespace Blazor.EventGridViewer.Unit.Tests
         public void EventGridSchemaAdapterConvertNullThrowsExceptionTest()
         {
             // Arrange
-            Mock<IEventGridIdentifySchemaService> mockEventGridIdentifySchemaService = new Mock<IEventGridIdentifySchemaService>();
-            mockEventGridIdentifySchemaService.Setup(s => s.Identify(It.IsAny<string>())).Returns(Core.EventGridSchemaType.CloudEvent);
-            IAdapter<string, List<EventGridEventModel>> adapter = new EventGridSchemaAdapter(mockEventGridIdentifySchemaService.Object);
+            var adapter = new EventGridSchemaAdapter();
 
             // Act
             var exception = Record.Exception(() => adapter.Convert(null));
@@ -40,21 +36,19 @@ namespace Blazor.EventGridViewer.Unit.Tests
         public void EventGridSchemaAdapterConvertEventGridTest()
         {
             // Arrange
-            string json = Data.GetMockEventGridEventJson();
-            Mock<IEventGridIdentifySchemaService> mockEventGridIdentifySchemaService = new Mock<IEventGridIdentifySchemaService>();
-            mockEventGridIdentifySchemaService.Setup(s => s.Identify(json)).Returns(Core.EventGridSchemaType.EventGrid);
-            IAdapter<string, List<EventGridEventModel>> adapter = new EventGridSchemaAdapter(mockEventGridIdentifySchemaService.Object);
-            var mockModel = JsonConvert.DeserializeObject<List<EventGridEvent>>(json).FirstOrDefault();
+            BinaryData json = Data.GetMockEventGridEventJson();
+            var adapter = new EventGridSchemaAdapter();
+            var mockModel = EventGridEvent.ParseMany(json).FirstOrDefault();
 
             // Act
             var model = adapter.Convert(Data.GetMockEventGridEventJson()).FirstOrDefault();
 
             // Assert
-            Assert.True(model.Id == mockModel.Id && model.Subject == mockModel.Subject &&
-                model.EventType == mockModel.EventType && model.EventTime == mockModel.EventTime.ToString("o"));
-
-            var data = JsonConvert.SerializeObject(mockModel, Formatting.Indented);
-            Assert.Equal(data, model.Data);
+            Assert.Equal(mockModel.Id, model.Id);
+            Assert.Equal(mockModel.Subject, model.Subject);
+            Assert.Equal(mockModel.EventType, model.EventType);
+            Assert.Equal(mockModel.EventTime.ToString("o"), model.EventTime);
+            Assert.Equal(mockModel.Data.ToString(), model.Data);
         }
 
         /// <summary>
@@ -64,21 +58,19 @@ namespace Blazor.EventGridViewer.Unit.Tests
         public void EventGridSchemaAdapterConvertCloudEventTest()
         {
             // Arrange
-            string json = Data.GetMockCloudEventJson();
-            Mock<IEventGridIdentifySchemaService> mockEventGridIdentifySchemaService = new Mock<IEventGridIdentifySchemaService>();
-            mockEventGridIdentifySchemaService.Setup(s => s.Identify(json)).Returns(Core.EventGridSchemaType.CloudEvent);
-            IAdapter<string, List<EventGridEventModel>> adapter = new EventGridSchemaAdapter(mockEventGridIdentifySchemaService.Object);
-            var mockModel = JsonConvert.DeserializeObject<CloudEvent>(json);
+            BinaryData json = Data.GetMockCloudEventJson();
+            var adapter = new EventGridSchemaAdapter();
+            var mockModel = Azure.Messaging.CloudEvent.Parse(json);
 
             // Act
             var model = adapter.Convert(json).FirstOrDefault();
 
             // Assert
-            Assert.True(model.Id == mockModel.Id && model.Subject == mockModel.Subject &&
-                model.EventType == mockModel.Type && model.EventTime == mockModel.Time);
-
-            var data = JsonConvert.SerializeObject(mockModel, Formatting.Indented);
-            Assert.Equal(data, model.Data);
+            Assert.Equal(mockModel.Id, model.Id);
+            Assert.Equal(mockModel.Subject, model.Subject);
+            Assert.Equal(mockModel.Type, model.EventType);
+            Assert.Equal(mockModel.Time?.ToString("o"), model.EventTime);
+            Assert.Equal(mockModel.Data.ToString(), model.Data);
         }
     }
 }

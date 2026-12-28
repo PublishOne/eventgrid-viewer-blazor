@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Blazor.EventGridViewer.Core.Models;
 using Blazor.EventGridViewer.Services;
@@ -7,7 +8,6 @@ using BlazorStrap;
 using Microsoft.ApplicationInsights.Extensibility;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.Azure.EventGrid.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -59,8 +59,7 @@ namespace Blazor.EventGridViewer.ServerApp
             services.AddRazorPages();
             services.AddServerSideBlazor();
             services.AddBlazorStrap();
-            services.AddScoped<IEventGridIdentifySchemaService, EventGridIdentifySchemaService>();
-            services.AddScoped<IAdapter<string, List<EventGridEventModel>>, EventGridSchemaAdapter>();
+            services.AddScoped<IAdapter<BinaryData, List<EventGridEventModel>>, EventGridSchemaAdapter>();
             services.AddSingleton<IAdapter<EventGridEventModel, EventGridViewerEventModel>, EventGridEventModelAdapter>();
             services.AddSingleton<IEventGridService, EventGridService>();
             services.AddScoped<IEventGridViewerService, EventGridViewerService>();

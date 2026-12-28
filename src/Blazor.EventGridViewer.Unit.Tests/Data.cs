@@ -1,4 +1,5 @@
 ﻿using Newtonsoft.Json.Linq;
+using System;
 
 namespace Blazor.EventGridViewer.Unit.Tests
 {
@@ -11,11 +12,11 @@ namespace Blazor.EventGridViewer.Unit.Tests
         /// Create a mock EventGridEvent json
         /// </summary>
         /// <returns></returns>
-        public static string GetMockEventGridEventJson()
+        public static BinaryData GetMockEventGridEventJson()
         {
             // Note: guids were generated with an online guid generator
-            JArray jarray = new JArray();
-            jarray.Add(
+            JArray jarray =
+            [
                 new JObject
                 {
                     ["id"] = "efdae305-d50f-49f6-a6ec-bd632d52bb3b",
@@ -29,19 +30,20 @@ namespace Blazor.EventGridViewer.Unit.Tests
                     ["eventTime"] = "2018-01-25T22:12:19.4556811Z",
                     ["metadataVersion"] = "1",
                     ["dataVersion"] = "1"
-                });
+                },
+            ];
 
-            return jarray.ToString();
+            return new BinaryData(jarray.ToString());
         }
 
         /// <summary>
         /// Create a mock CloudEvent json
         /// </summary>
         /// <returns></returns>
-        public static string GetMockCloudEventJson()
+        public static BinaryData GetMockCloudEventJson()
         {
             // Note: guids were generated with an online guid generator
-            JObject jobject = new JObject
+            var jobject = new JObject
             {
                 ["specversion"] = "1.0",
                 ["type"] = "com.github.pull.create",
@@ -56,17 +58,17 @@ namespace Blazor.EventGridViewer.Unit.Tests
                 }
             };
 
-            return jobject.ToString();
+            return new BinaryData(jobject.ToString());
         }
 
         /// <summary>
         /// Create a mock CloudEvent with extra properties json
         /// </summary>
         /// <returns></returns>
-        public static string GetMockCloudEventExtraPropertiesJson()
+        public static BinaryData GetMockCloudEventExtraPropertiesJson()
         {
             // Note: guids were generated with an online guid generator
-            JObject jobject = new JObject
+            var jobject = new JObject
             {
                 ["specversion"] = "1.0",
                 ["type"] = "com.github.pull.create",
@@ -82,7 +84,7 @@ namespace Blazor.EventGridViewer.Unit.Tests
                 }
             };
 
-            return jobject.ToString();
+            return new BinaryData(jobject.ToString());
         }
     }
 }
